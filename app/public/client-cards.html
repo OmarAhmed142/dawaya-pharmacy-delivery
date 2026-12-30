@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My cards — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html" class="active">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+
+  <section class="card">
+    <h2>My cards</h2>
+    <p class="muted">Add a Visa, Mastercard, Meza or other card. For safety we
+       store only the card brand and last 4 digits — never the full number or CVV.</p>
+    <ul class="grid" id="cards"></ul>
+    <div id="out"></div>
+  </section>
+  <section class="card">
+    <h2>Add a card</h2>
+    <form id="cardForm">
+      <label>Cardholder name</label>
+      <input name="cardholder_name" maxlength="200" required>
+      <label>Card number</label>
+      <input name="card_number" inputmode="numeric" placeholder="4242 4242 4242 4242" required>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:120px"><label>Expiry month</label>
+          <input name="exp_month" type="number" min="1" max="12" placeholder="12" required></div>
+        <div style="flex:1;min-width:120px"><label>Expiry year</label>
+          <input name="exp_year" type="number" min="2026" max="2045" placeholder="2028" required></div>
+        <div style="flex:1;min-width:120px"><label>CVV</label>
+          <input name="cvv" type="password" inputmode="numeric" maxlength="4" required></div>
+      </div>
+      <button class="btn" type="submit">Save card</button>
+    </form>
+  </section>
+
+</main>
+<script src="/app.js"></script>
+<script>
+async function loadCards() {
+  let cards;
+  try { cards = await api("/api/client/cards"); }
+  catch { location.href = "/client-login.html?next=/client-cards.html"; return; }
+  $("#cards").innerHTML = cards.length ? "" :
+    "<li class='muted'>No saved cards yet.</li>";
+  for (const c of cards) {
+    const li = document.createElement("li");
+    li.innerHTML = "<strong>" + escapeHtml(c.brand) + " •••• " + c.last4 + "</strong>" +
+      "<p class='muted'>" + escapeHtml(c.cardholder_name) + " · expires " +
+      c.exp_month + "/" + c.exp_year + "</p>" +
+      "<button class='btn small danger' data-del='" + c.id + "'>Remove</button>";
+    $("#cards").appendChild(li);
+  }
+  $$("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Remove this card?")) return;
+    await api("/api/client/cards/" + b.dataset.del, { method: "DELETE" });
+    loadCards();
+  });
+}
+loadCards();
+$("#cardForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const r = await api("/api/client/cards", { method: "POST", body: JSON.stringify({
+      cardholder_name: f.get("cardholder_name"),
+      card_number: f.get("card_number"),
+      exp_month: +f.get("exp_month"), exp_year: +f.get("exp_year"),
+      cvv: f.get("cvv") })});
+    show($("#out"), r.brand + " •••• " + r.last4 + " saved.", true);
+    e.target.reset();
+    loadCards();
+  } catch (err) {
+    const msgs = { card_number_invalid: "That card number is not valid.",
+      card_expired: "That card is expired.", cvv_invalid: "Enter a valid CVV." };
+    show($("#out"), msgs[err.message] || "Could not save card: " + err.message, false);
+  }
+});
+</script>
+</body>
+</html>

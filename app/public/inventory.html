@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medicine inventory — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/dashboard.html">Dashboard</a>
+  <a href="/profile.html">Profile</a>
+  <a href="/inventory.html" class="active">Inventory</a>
+  <span class="spacer"></span>
+  <button class="btn small" id="logout">Log out</button>
+</nav>
+<main class="wrap">
+  <section class="card">
+    <h2>Medicine inventory</h2>
+    <p class="muted">Add or update medicines from the central catalogue.
+       Prices and stock are yours only — other pharmacies can never see or change them.</p>
+    <form id="addForm" class="card" style="margin-bottom:14px">
+      <label>Medicine</label>
+      <input id="addq" list="addmeds" placeholder="Start typing a medicine name…" required>
+      <datalist id="addmeds"></datalist>
+      <input type="hidden" id="addid">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:130px"><label>Price (EGP)</label><input id="addprice" type="number" min="0" step="0.01" required></div>
+        <div style="flex:1;min-width:130px"><label>Stock quantity</label><input id="addstock" type="number" min="0" step="1" required></div>
+      </div>
+      <button class="btn" type="submit">Add / update listing</button>
+      <div id="addOut"></div>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Your pharmacy database</h2>
+    <p class="muted" id="invStats">Loading…</p>
+    <label>Search your inventory</label>
+    <input id="invSearch" placeholder="Type a medicine name…">
+    <button class="btn small secondary" id="exportCsv" style="margin-top:10px">Export inventory CSV</button>
+  </section>
+  <section class="card"><table id="invTable">
+    <thead><tr><th>Medicine</th><th>Price</th><th>Stock</th><th>Updated</th><th></th></tr></thead>
+    <tbody><tr><td class="muted" colspan="5">Loading…</td></tr></tbody>
+  </table></section>
+</main>
+<script src="/app.js"></script>
+<script>
+let inventoryRows = [];
+async function loadInventory() {
+  inventoryRows = await api("/api/pharmacy/inventory");
+  const filter = ($("#invSearch").value || "").toLowerCase();
+  const rows = inventoryRows.filter((r) =>
+    r.medicine_name.toLowerCase().includes(filter));
+  const low = inventoryRows.filter((r) => r.stock_quantity > 0 && r.stock_quantity <= 5).length;
+  const out = inventoryRows.filter((r) => r.stock_quantity === 0).length;
+  $("#invStats").textContent = inventoryRows.length + " listings · " +
+    low + " low stock (5 or less) · " + out + " out of stock";
+  const tb = $("#invTable tbody");
+  if (!rows.length) {
+    tb.innerHTML = "<tr><td class='muted' colspan='5'>No listings yet.</td></tr>";
+    return;
+  }
+  tb.innerHTML = rows.map(r =>
+    "<tr data-mid='" + r.medicine_id + "'>" +
+    "<td>" + escapeHtml(r.medicine_name) + " <span class='muted'>(#" + r.medicine_id + ")</span></td>" +
+    "<td data-f=price>EGP " + Number(r.price).toFixed(2) + "</td>" +
+    "<td data-f=stock>" + r.stock_quantity + " " +
+      (r.stock_quantity === 0 ? "<span class='pill'>out of stock — hidden from search</span>" : "") + "</td>" +
+    "<td class='muted'>" + new Date(r.last_updated).toLocaleString() + "</td>" +
+    "<td style='white-space:nowrap'>" +
+      "<button class='btn small' data-act='edit'>Edit</button> " +
+      "<button class='btn small danger' data-act='del'>Remove</button></td></tr>").join("");
+  $$("#invTable [data-act]").forEach(b => b.onclick = () => {
+    const tr = b.closest("tr"), mid = tr.dataset.mid;
+    if (b.dataset.act === "del") {
+      if (!confirm("Remove this medicine from YOUR inventory only? " +
+                   "The central catalogue is not affected.")) return;
+      api("/api/pharmacy/inventory/" + mid, { method: "DELETE" })
+        .then(() => loadInventory()).catch(e => alert(e.message));
+    } else {
+      const row = $("tr[data-mid='" + mid + "']");
+      const price = prompt("New price (EGP):", row.querySelector("[data-f=price]").textContent.replace("EGP ", ""));
+      if (price == null) return;
+      const stock = prompt("New stock quantity:", row.querySelector("[data-f=stock]").textContent.split(" ")[0]);
+      if (stock == null) return;
+      api("/api/pharmacy/inventory/" + mid, { method: "PUT", body: JSON.stringify({
+        price: Number(price), stock_quantity: Number(stock) })})
+        .then(() => loadInventory()).catch(e => alert(e.message));
+    }
+  });
+}
+
+(async () => {
+  await requirePharmacy(() => {});
+  loadInventory();
+  $("#invSearch").addEventListener("input", loadInventory);
+  $("#exportCsv").addEventListener("click", () => {
+    const csv = "medicine_id,medicine,price,stock_quantity\n" +
+      inventoryRows.map((r) => [r.medicine_id,
+        '"' + String(r.medicine_name).replace(/"/g, '""') + '"',
+        r.price, r.stock_quantity].join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "pharmacy-inventory.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  const q = $("#addq");
+  let t;
+  q.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      if (q.value.trim().length < 2) return;
+      const rows = await api("/api/medicines?q=" + encodeURIComponent(q.value.trim())).catch(() => []);
+      $("#addmeds").innerHTML = rows.map(r =>
+        "<option value='" + escapeHtml(r.name) + "' data-id='" + r.medicine_id + "'></option>").join("");
+    }, 250);
+  });
+  q.addEventListener("change", () => {
+    const opt = [...$$("#addmeds option")].find(o => o.value === q.value);
+    $("#addid").value = opt ? opt.dataset.id : "";
+  });
+  $("#addForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    q.dispatchEvent(new Event("change"));
+    if (!$("#addid").value) return show($("#addOut"), "Pick a medicine from the suggestions.", false);
+    try {
+      await api("/api/pharmacy/inventory", { method: "POST", body: JSON.stringify({
+        medicine_id: +$("#addid").value,
+        price: Number($("#addprice").value),
+        stock_quantity: Number($("#addstock").value) })});
+      show($("#addOut"), "Listing saved.", true);
+      e.target.reset();
+      loadInventory();
+    } catch (err) {
+      const m = { medicine_not_in_catalog: "That medicine is not in the central catalogue." };
+      show($("#addOut"), m[err.message] || "Could not save: " + err.message, false);
+    }
+  });
+  $("#logout").addEventListener("click", async () => {
+    try { await api("/api/pharmacy/logout", { method: "POST" }); } catch {}
+    location.href = "/login.html";
+  });
+})();
+</script>
+</body>
+</html>

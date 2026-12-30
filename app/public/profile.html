@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pharmacy profile — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/dashboard.html" class="active">Dashboard</a>
+  <a href="/inventory.html">Inventory</a>
+  <span class="spacer"></span>
+  <button class="btn small" id="logout">Log out</button>
+</nav>
+<main class="wrap">
+  <section class="card"><p class="muted">Loading profile…</p></section>
+  <section class="card" id="editCard" hidden>
+    <h2>Update your profile</h2>
+    <p class="muted">Coordinates are optional. Clear both fields to remove GPS data;
+       leave them blank to keep the current values.</p>
+    <form id="profileForm">
+      <label>Pharmacy name</label>
+      <input name="name" maxlength="200" required>
+      <label>Phone</label>
+      <input name="phone" required>
+      <label>Address</label>
+      <input name="address" maxlength="300" required>
+      <label>Latitude</label>
+      <input name="latitude" inputmode="decimal" placeholder="blank = keep current">
+      <label>Longitude</label>
+      <input name="longitude" inputmode="decimal" placeholder="blank = keep current">
+      <button class="btn" type="submit">Save profile</button>
+      <div id="out"></div>
+    </form>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+async function load() {
+  await requirePharmacy(async (me) => {
+    const card = $(".card");
+    card.innerHTML =
+      "<h2>" + escapeHtml(me.name) + "</h2>" +
+      "<p class='muted'>" + escapeHtml(me.district) + ", " + escapeHtml(me.governorate) + "</p>" +
+      "<p>Phone: <strong>" + escapeHtml(me.phone) + "</strong><br>" +
+      "Address: " + escapeHtml(me.address) + "<br>" +
+      "GPS: " + (me.latitude != null ? me.latitude + ", " + me.longitude : "not set") + "</p>" +
+      "<p class='muted'>Account email: " + escapeHtml(me.email) + "</p>";
+    $("#editCard").hidden = false;
+    const f = $("#profileForm");
+    f.name.value = me.name;
+    f.phone.value = me.phone;
+    f.address.value = me.address;
+    f.latitude.value = me.latitude ?? "";
+    f.longitude.value = me.longitude ?? "";
+  });
+}
+$("#logout").addEventListener("click", async () => {
+  try { await api("/api/pharmacy/logout", { method: "POST" }); } catch {}
+  location.href = "/login.html";
+});
+$("#profileForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api("/api/pharmacy/profile", { method: "PUT", body: JSON.stringify({
+      name: f.get("name"), phone: f.get("phone"), address: f.get("address"),
+      latitude: f.get("latitude") || null, longitude: f.get("longitude") || null })});
+    show($("#out"), "Profile saved.", true);
+  } catch (err) {
+    show($("#out"), "Could not save: " + err.message, false);
+  }
+});
+load();
+</script>
+</body>
+</html>

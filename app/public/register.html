@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pharmacy registration — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html" class="active">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+  <section class="card">
+    <h2>Register your pharmacy</h2>
+    <p class="muted">Registration activates immediately — no approval step.
+       GPS coordinates are optional; without them the search shows your
+       pharmacy with an unknown distance.</p>
+    <form id="regForm">
+      <label>Pharmacy name</label>
+      <input name="name" maxlength="200" required>
+      <label>Phone</label>
+      <input name="phone" placeholder="01012345678" required>
+      <label>Address</label>
+      <input name="address" maxlength="300" required>
+      <label>Governorate</label>
+      <select name="governorate_id" required><option value="">— select —</option></select>
+      <label>District</label>
+      <select name="district_id" required disabled><option value="">— select governorate first —</option></select>
+      <label>Latitude (optional, -90 to 90)</label>
+      <input name="latitude" inputmode="decimal" placeholder="e.g. 30.0444">
+      <label>Longitude (optional, -180 to 180)</label>
+      <input name="longitude" inputmode="decimal" placeholder="e.g. 31.2357">
+      <label>Email (login)</label>
+      <input name="email" type="email" required>
+      <label>Password (min 8 characters)</label>
+      <input name="password" type="password" minlength="8" required>
+      <button class="btn" type="submit">Register</button>
+      <div id="out"></div>
+    </form>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+(async () => {
+  let locs;
+  try { locs = await api("/api/locations"); }
+  catch { locs = []; }
+  if (!locs.length || !locs.some(g => g.districts.length)) {
+    show($("#out"), "MySQL is not reachable (127.0.0.1:3306) or has no regions. Start a MySQL server, " +
+      "run db/01_schema.sql then db/02_seed_regions.sql (see docs/README.md), restart the app, then reload.", false);
+    return;
+  }
+  const gov = $('[name=governorate_id]'), dist = $('[name=district_id]');
+  for (const g of locs) {
+    const o = document.createElement("option");
+    o.value = g.id; o.textContent = g.name;
+    gov.appendChild(o);
+  }
+  gov.onchange = () => {
+    dist.innerHTML = '<option value="">— select district —</option>';
+    const g = locs.find(x => String(x.id) === gov.value);
+    if (g) for (const d of g.districts) {
+      const o = document.createElement("option");
+      o.value = d.id; o.textContent = d.name;
+      dist.appendChild(o);
+    }
+    dist.disabled = !g;
+  };
+  $("#regForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const body = {
+      name: f.get("name"), phone: f.get("phone"), address: f.get("address"),
+      governorate_id: +f.get("governorate_id"), district_id: +f.get("district_id"),
+      latitude: f.get("latitude"), longitude: f.get("longitude"),
+      email: f.get("email"), password: f.get("password"),
+    };
+    try {
+      const r = await api("/api/pharmacy/register", { method: "POST", body: JSON.stringify(body) });
+      show($("#out"), r.message + " — open Pharmacy login to sign in.", true);
+      e.target.reset();
+    } catch (err) {
+      const msgs = { pharmacy_name_taken: "That pharmacy name is already registered.",
+        email_taken: "That email is already in use.", bad_district: "District does not belong to the selected governorate." };
+      show($("#out"), msgs[err.message] || "Registration failed: " + err.message, false);
+    }
+  });
+})();
+</script>
+</body>
+</html>

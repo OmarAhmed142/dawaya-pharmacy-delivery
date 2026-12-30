@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shopping cart — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html" class="active">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+
+  <section class="card">
+    <h2>Shopping cart</h2>
+    <div id="cartList"></div>
+    <p><strong>Total: EGP <span id="cartTotal">0.00</span></strong></p>
+  </section>
+  <section class="card">
+    <h2>Checkout</h2>
+    <form id="checkoutForm">
+      <label>Delivery address</label>
+      <input name="delivery_address" maxlength="300" required>
+      <label>Phone</label>
+      <input name="phone" required>
+      <label>Payment</label>
+      <select name="payment_method" id="paymentMethod">
+        <option value="cash">Cash on delivery</option>
+        <option value="card">Pay by card</option>
+      </select>
+      <div id="cardBox" hidden>
+        <label>Saved card</label>
+        <select name="card_id" id="cardSelect"></select>
+        <p class="muted">No saved card? <a href="/client-cards.html">Add a card</a>
+           (Visa, Mastercard, Meza and others).</p>
+      </div>
+      <button class="btn" type="submit">Place order</button>
+      <div id="out"></div>
+    </form>
+  </section>
+
+</main>
+<script src="/app.js"></script>
+<script>
+function renderCart() {
+  const cart = getCart();
+  const box = $("#cartList");
+  $("#cartTotal").textContent = cartTotal(cart).toFixed(2);
+  if (!cart.length) {
+    box.innerHTML = "<p class='muted'>Your cart is empty — <a href='/search.html'>search for a medicine</a>.</p>";
+    return;
+  }
+  box.innerHTML = "";
+  cart.forEach((item, index) => {
+    const row = document.createElement("div");
+    row.className = "cart-row";
+    row.innerHTML =
+      "<div><strong>" + escapeHtml(item.medicine_name) + "</strong><br>" +
+      "<span class='muted'>" + escapeHtml(item.pharmacy_name) + " · EGP " +
+      Number(item.price).toFixed(2) + " each" +
+      (item.estimated_delivery_minutes
+        ? " · expected delivery about " + item.estimated_delivery_minutes + " min" : "") +
+      "</span></div>" +
+      "<div class='cart-controls'>" +
+      "<button class='btn small secondary' data-dec='" + index + "'>−</button>" +
+      "<input type='number' min='1' value='" + item.quantity + "' data-qty='" + index + "'>" +
+      "<button class='btn small secondary' data-inc='" + index + "'>+</button>" +
+      "<strong>EGP " + (item.price * item.quantity).toFixed(2) + "</strong>" +
+      "<button class='btn small danger' data-remove='" + index + "'>Remove</button></div>";
+    box.appendChild(row);
+  });
+  const change = (index, qty) => {
+    const cart = getCart();
+    if (qty < 1) cart.splice(index, 1);
+    else cart[index].quantity = Math.min(qty, cart[index].stock_quantity || 100);
+    saveCart(cart); renderCart();
+  };
+  $$("[data-inc]").forEach((b) => b.onclick = () =>
+    change(+b.dataset.inc, getCart()[+b.dataset.inc].quantity + 1));
+  $$("[data-dec]").forEach((b) => b.onclick = () =>
+    change(+b.dataset.dec, getCart()[+b.dataset.dec].quantity - 1));
+  $$("[data-remove]").forEach((b) => b.onclick = () => change(+b.dataset.remove, 0));
+  $$("[data-qty]").forEach((input) => input.onchange = () =>
+    change(+input.dataset.qty, Math.max(0, +input.value || 0)));
+}
+renderCart();
+
+(async () => {
+  try {
+    const me = await api("/api/client/me");
+    const f = $("#checkoutForm");
+    f.delivery_address.value = me.address || "";
+    f.phone.value = me.phone || "";
+    const cards = await api("/api/client/cards");
+    $("#cardSelect").innerHTML = cards.length
+      ? cards.map((c) => "<option value='" + c.id + "'>" + escapeHtml(c.brand) +
+          " •••• " + c.last4 + " (" + c.exp_month + "/" + c.exp_year + ")</option>").join("")
+      : "<option value=''>No saved cards</option>";
+  } catch { /* checkout will send the client to login */ }
+})();
+$("#paymentMethod").addEventListener("change", (e) => {
+  $("#cardBox").hidden = e.target.value !== "card";
+});
+$("#checkoutForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const cart = getCart();
+  if (!cart.length) return show($("#out"), "Your cart is empty.", false);
+  const f = new FormData(e.target);
+  const payment = f.get("payment_method");
+  if (payment === "card" && !f.get("card_id"))
+    return show($("#out"), "Add a card first from My cards, or choose cash on delivery.", false);
+  try {
+    const r = await api("/api/client/orders", { method: "POST", body: JSON.stringify({
+      items: cart.map((x) => ({ pharmacy_id: x.pharmacy_id,
+        medicine_id: x.medicine_id, quantity: x.quantity })),
+      delivery_address: f.get("delivery_address"),
+      phone: f.get("phone"),
+      payment_method: payment,
+      card_id: payment === "card" ? +f.get("card_id") : null })});
+    saveCart([]);
+    renderCart();
+    show($("#out"), "Order placed — total EGP " + Number(r.total).toFixed(2) +
+      (payment === "card" ? ", paid by card." : ", pay cash on delivery.") +
+      " Expected delivery about " +
+      r.orders.map((o) => o.estimated_delivery_minutes).join(" / ") +
+      " minutes. See My orders.", true);
+  } catch (err) {
+    if (err.status === 401) {
+      show($("#out"), "Please log in as a client first — taking you to client login…", false);
+      setTimeout(() => location.href = "/client-login.html?next=/cart.html", 1000);
+    } else {
+      const msgs = { insufficient_stock: "Not enough stock for one of the items.",
+        not_in_stock: "One item is no longer in stock.",
+        card_required: "Choose a saved card.", card_not_found: "That card was not found." };
+      show($("#out"), msgs[err.message] || "Checkout failed: " + err.message, false);
+    }
+  }
+});
+</script>
+</body>
+</html>

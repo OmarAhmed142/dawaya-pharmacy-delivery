@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pharmacy dashboard — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html" class="active">Dashboard</a>
+  <span class="spacer"></span>
+  <a href="/profile.html">Profile</a>
+  <a href="/inventory.html">Inventory</a>
+  <button class="btn small" id="logout">Log out</button>
+</nav>
+<main class="wrap">
+  <section class="card" id="loadingCard"><p class="muted">Loading your pharmacy…</p></section>
+  <section class="card" id="statCards" hidden>
+    <h2>Your pharmacy</h2>
+    <div id="me"></div>
+  </section>
+  <section class="card" id="orderCards" hidden>
+    <h2>Incoming orders</h2>
+    <div class="muted">Client orders for your pharmacy. Confirm, deliver, or cancel them.</div>
+    <ul class="grid" id="orders"></ul>
+  </section>
+  <section class="card" id="topCards" hidden>
+    <h2>Most stocked medicines</h2>
+    <div class="muted">Your top 5 listings by stock quantity.</div>
+    <ul class="grid" id="tops"></ul>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+async function load() {
+  await requirePharmacy(async (me) => {
+    $("#loadingCard").hidden = true;
+    $("#statCards").hidden = false;
+    $("#me").innerHTML =
+      "<h2>" + escapeHtml(me.name) + "</h2>" +
+      "<p class='muted'>" + escapeHtml(me.district) + ", " + escapeHtml(me.governorate) + " · " +
+      escapeHtml(me.address) + " · " + escapeHtml(me.phone) + "</p>" +
+      (me.latitude != null
+        ? "<p class='muted'>GPS: " + me.latitude + ", " + me.longitude + "</p>"
+        : "<p class='muted'>No GPS coordinates — searches list you after pharmacies " +
+          "whose distance is known.</p>");
+    const inv = await api("/api/pharmacy/inventory");
+    const tops = [...inv].sort((a, b) => b.stock_quantity - a.stock_quantity).slice(0, 5);
+    $("#topCards").hidden = !inv.length;
+    $("#tops").innerHTML = tops.map(r =>
+      "<li><strong>" + escapeHtml(r.medicine_name) + "</strong><br>" +
+      "<span class='pill'>" + r.stock_quantity + " in stock</span> " +
+      "<span class='pill'>EGP " + Number(r.price).toFixed(2) + "</span></li>").join("") ||
+      "<li class='muted'>No listings yet — add your first medicine from Inventory.</li>";
+    const orders = await api("/api/pharmacy/orders");
+    $("#orderCards").hidden = false;
+    $("#orders").innerHTML = orders.length ? "" :
+      "<li class='muted'>No client orders yet.</li>";
+    for (const o of orders) {
+      const li = document.createElement("li");
+      li.innerHTML =
+        "<strong>Order #" + o.order_id + "</strong> " +
+        "<span class='pill'>" + escapeHtml(o.status) + "</span>" +
+        "<p>" + escapeHtml(o.medicine) + " × " + o.quantity +
+        " — <strong>EGP " + Number(o.total).toFixed(2) + "</strong></p>" +
+        "<p class='muted'>" + escapeHtml(o.client_name) + " · " + escapeHtml(o.phone) +
+        "<br>" + escapeHtml(o.delivery_address) + "<br>" +
+        new Date(o.created_at).toLocaleString() +
+        "<br>Payment: " + (o.payment_method === "card" ? "Card" : "Cash on delivery") +
+        " (" + escapeHtml(o.payment_status || "pending") + ")" +
+        " · Expected delivery about " + o.estimated_delivery_minutes + " min</p>" +
+        (o.status === "pending"
+          ? "<button class='btn small' data-status='confirmed' data-id='" + o.order_id + "'>Confirm</button> " +
+            "<button class='btn small danger' data-status='cancelled' data-id='" + o.order_id + "'>Cancel</button>"
+          : o.status === "confirmed"
+          ? "<button class='btn small' data-status='delivered' data-id='" + o.order_id + "'>Mark delivered</button> " +
+            "<button class='btn small danger' data-status='cancelled' data-id='" + o.order_id + "'>Cancel</button>"
+          : "");
+      $("#orders").appendChild(li);
+    }
+    $$("[data-status]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        await api("/api/pharmacy/orders/" + b.dataset.id + "/status",
+          { method: "PUT", body: JSON.stringify({ status: b.dataset.status }) });
+        location.reload();
+      } catch (err) { alert("Could not update order: " + err.message); }
+    }));
+  });
+}
+$("#logout").addEventListener("click", async () => {
+  try { await api("/api/pharmacy/logout", { method: "POST" }); } catch {}
+  location.href = "/login.html";
+});
+load();
+</script>
+</body>
+</html>

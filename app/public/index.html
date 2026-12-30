@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/" class="active">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+
+  <section class="hero">
+    <h1>Find your medicine, order it from a nearby pharmacy</h1>
+    <p>Pick your governorate and district, search for a medicine, and we show the
+       pharmacies in your district that have it in stock — with price, contact
+       details and distance. Create a client account to place an order.</p>
+    <a class="cta" href="/search.html">Search a medicine →</a>
+    <a class="cta secondary-cta" href="/client-register.html">Create client account</a>
+  </section>
+  <section>
+    <h2>How it works</h2>
+    <ul class="grid">
+      <li><strong>1. Choose location</strong><p class="muted">Select your governorate, then your district.</p></li>
+      <li><strong>2. Search the medicine</strong><p class="muted">Start typing — we suggest names from the central catalogue of 248,218 medicines.</p></li>
+      <li><strong>3. Compare pharmacies</strong><p class="muted">Only in-stock pharmacies appear, nearest first, with price and stock.</p></li>
+      <li><strong>4. Place your order</strong><p class="muted">Log in as a client, choose the quantity, and order. Track it from My orders.</p></li>
+    </ul>
+    <p class="note">For pharmacies without GPS coordinates the system shows their
+       contact details and sorts them after pharmacies whose distance is known —
+       it never claims to know their exact position.</p>
+  </section>
+  <section>
+    <h2>For pharmacies</h2>
+    <ul class="grid">
+      <li><strong>Register your pharmacy</strong><p class="muted">Registration activates immediately — no approval step.</p>
+        <a class="btn small" href="/register.html">Pharmacy registration</a></li>
+      <li><strong>Manage inventory &amp; orders</strong><p class="muted">Update prices and stock, and confirm incoming client orders from your dashboard.</p>
+        <a class="btn small" href="/login.html">Pharmacy login</a></li>
+    </ul>
+  </section>
+
+</main>
+<script src="/app.js"></script>
+
+</body>
+</html>

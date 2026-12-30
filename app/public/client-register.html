@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client register — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html" class="active">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+
+  <section class="card">
+    <h2>Create a client account</h2>
+    <p class="muted">A client account lets you order medicines from pharmacies
+       and follow your orders.</p>
+    <form id="regForm">
+      <label>Full name</label>
+      <input name="name" maxlength="200" required>
+      <label>Email (login)</label>
+      <input name="email" type="email" required>
+      <label>Phone</label>
+      <input name="phone" placeholder="01012345678" required>
+      <label>Delivery address</label>
+      <input name="address" maxlength="300" required>
+      <label>Password (min 8 characters)</label>
+      <input name="password" type="password" minlength="8" required>
+      <button class="btn" type="submit">Register</button>
+      <div id="out"></div>
+    </form>
+    <p class="muted">Already have an account? <a href="/client-login.html">Client login</a></p>
+  </section>
+
+</main>
+<script src="/app.js"></script>
+<script>
+$("#regForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const r = await api("/api/client/register", { method: "POST", body: JSON.stringify({
+      name: f.get("name"), email: f.get("email"), phone: f.get("phone"),
+      address: f.get("address"), password: f.get("password") })});
+    show($("#out"), r.message, true);
+    setTimeout(() => location.href = "/client-login.html", 900);
+  } catch (err) {
+    const msgs = { email_taken: "That email is already registered.",
+      email_invalid: "Enter a valid email.", phone_invalid: "Enter a valid phone number.",
+      password_min_8: "Password must be at least 8 characters." };
+    show($("#out"), msgs[err.message] || "Registration failed: " + err.message, false);
+  }
+});
+</script>
+</body>
+</html>

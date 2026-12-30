@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My orders — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html" class="active">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+
+  <section class="card">
+    <h2>My orders</h2>
+    <p class="muted" id="who">Loading…</p>
+    <button class="btn small secondary" id="logout" hidden>Log out</button>
+    <div id="out"></div>
+  </section>
+  <section><ul class="grid" id="orders"></ul></section>
+
+</main>
+<script src="/app.js"></script>
+<script>
+(async () => {
+  let me;
+  try { me = await api("/api/client/me"); }
+  catch { location.href = "/client-login.html?next=/client-orders.html"; return; }
+  $("#who").textContent = "Logged in as " + me.name + " (" + me.email + ")";
+  $("#logout").hidden = false;
+  $("#logout").addEventListener("click", async () => {
+    try { await api("/api/client/logout", { method: "POST" }); } catch {}
+    location.href = "/";
+  });
+  const orders = await api("/api/client/orders");
+  const list = $("#orders");
+  if (!orders.length) {
+    list.innerHTML = "<li class='muted'>No orders yet — <a href='/search.html'>search for a medicine</a> and place your first order.</li>";
+    return;
+  }
+  for (const o of orders) {
+    const li = document.createElement("li");
+    li.innerHTML =
+      "<strong>Order #" + o.order_id + "</strong> " +
+      "<span class='pill'>" + escapeHtml(o.status) + "</span>" +
+      "<p>" + escapeHtml(o.medicine) + " × " + o.quantity +
+      " — <strong>EGP " + Number(o.total).toFixed(2) + "</strong></p>" +
+      "<p class='muted'>" + escapeHtml(o.pharmacy) + " · " +
+      new Date(o.created_at).toLocaleString() + "</p>" +
+      "<p class='muted'>Deliver to: " + escapeHtml(o.delivery_address) +
+      " · " + escapeHtml(o.phone) + "</p>" +
+      "<p class='muted'>Payment: " +
+      (o.payment_method === "card" ? "Card" : "Cash on delivery") +
+      " (" + escapeHtml(o.payment_status || "pending") + ")" +
+      " · Expected delivery about " + o.estimated_delivery_minutes + " min" +
+      (o.expected_delivery_at
+        ? " — by " + new Date(o.expected_delivery_at).toLocaleTimeString() : "") +
+      "</p>" +
+      (o.status === "pending"
+        ? "<button class='btn small danger' data-cancel='" + o.order_id + "'>Cancel order</button>"
+        : "");
+    list.appendChild(li);
+  }
+  $$("[data-cancel]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("Cancel this order? The stock will go back to the pharmacy.")) return;
+    try {
+      await api("/api/client/orders/" + b.dataset.cancel + "/cancel", { method: "POST" });
+      location.reload();
+    } catch (err) {
+      show($("#out"), "Could not cancel: " + err.message, false);
+    }
+  }));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search results — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+  <section class="card" id="medCard"><p class="muted">Loading medicine…</p></section>
+  <section id="basisNote"></section>
+  <section><h2 id="resTitle">Pharmacies with this medicine in stock</h2>
+    <ul class="grid" id="results"><li class="muted">Searching…</li></ul>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+(async () => {
+  const p = new URLSearchParams(location.search);
+  const gov = p.get("gov"), dist = p.get("dist"), med = p.get("med");
+  const list = $("#results");
+  if (!gov || !dist || !med) {
+    list.innerHTML = "";
+    show(list, "Missing search parameters — please start from the search page.", false);
+    return;
+  }
+  // Resolve location names for the header.
+  try {
+    const locs = await api("/api/locations");
+    const g = locs.find(x => String(x.id) === gov);
+    const d = g && g.districts.find(x => String(x.id) === dist);
+    if (g && d) $("#resTitle").textContent =
+      "Pharmacies in stock — " + g.name + " / " + d.name;
+  } catch { /* header names are cosmetic; search proceeds regardless */ }
+
+  let medInfo, res;
+  try {
+    [medInfo, res] = await Promise.all([
+    api("/api/medicine/" + med),
+    api("/api/search", { method: "POST", body: JSON.stringify({
+      governorate_id: +gov, district_id: +dist, medicine_id: +med }) }),
+    ]);
+  } catch (err) {
+    list.innerHTML = "";
+    show(list, "Search failed: " + err.message, false);
+    return;
+  }
+
+  $("#medCard").innerHTML =
+    "<h2>" + escapeHtml(medInfo.name) + "</h2>" +
+    (medInfo.therapeutic_class ? '<span class="pill">' + escapeHtml(medInfo.therapeutic_class) + "</span> " : "") +
+    (medInfo.habit_forming === "Yes" ? '<span class="pill">Habit-forming</span> ' : "") +
+    "<div class='muted'>Medicine ID " + medInfo.medicine_id +
+    " · substitutes shown to the pharmacy, not to the public</div>";
+
+  if (res.basis === "district_reference" && res.has_gps_count < res.results.length) {
+    $("#basisNote").innerHTML =
+      "<div class='note'>Some pharmacies below do not have GPS coordinates, so their " +
+      "distance is not known and they are listed after the pharmacies whose distance " +
+      "is known. Distances are measured from the district's sample reference point, " +
+      "not from your exact location.</div>";
+  }
+
+  list.innerHTML = "";
+  if (!res.results.length) {
+    show(list, "No pharmacy in this district currently has this medicine in stock. " +
+               "Out-of-stock pharmacies are never listed.", false);
+    return;
+  }
+  for (const r of res.results) {
+    const li = document.createElement("li");
+    li.innerHTML =
+      "<strong>" + escapeHtml(r.pharmacy) + "</strong>" +
+      (r.distance != null
+        ? " <span class='dist'>" + r.distance + " km</span>"
+        : " <span class='pill'>distance unknown</span>") +
+      "<p class='muted'>" + escapeHtml(r.address || "Address on file") + " · " + escapeHtml(r.phone) + "</p>" +
+      "<p><strong>EGP " + Number(r.price).toFixed(2) + "</strong> " +
+      "<span class='pill'>" + r.stock_quantity + " in stock</span> " +
+      "<span class='pill'>Expected delivery about " +
+      r.estimated_delivery_minutes + " min</span></p>" +
+      "<label>Quantity</label>" +
+      "<input type='number' min='1' max='" + r.stock_quantity + "' value='1' " +
+      "class='qty' data-qty='" + r.pharmacy_id + "'>" +
+      "<button class='btn small' data-order='" + r.pharmacy_id + "'>Order now</button> " +
+      "<button class='btn small secondary' data-cart='" + r.pharmacy_id + "'>Add to cart</button>" +
+      "<div data-out='" + r.pharmacy_id + "'></div>";
+    list.appendChild(li);
+  }
+  $$("[data-cart]").forEach((b) => b.addEventListener("click", () => {
+    const pharmacyId = +b.dataset.cart;
+    const row = res.results.find((x) => x.pharmacy_id === pharmacyId);
+    const qty = +document.querySelector("[data-qty='" + pharmacyId + "']").value || 1;
+    addToCart({ pharmacy_id: pharmacyId, pharmacy_name: row.pharmacy,
+      medicine_id: +med, medicine_name: medInfo.name,
+      price: Number(row.price), stock_quantity: row.stock_quantity,
+      estimated_delivery_minutes: row.estimated_delivery_minutes,
+      quantity: qty });
+    show(document.querySelector("[data-out='" + pharmacyId + "']"),
+      "Added to cart. Open Cart to review quantities, total and payment.", true);
+  }));
+  $$("[data-order]").forEach((b) => b.addEventListener("click", async () => {
+    const pharmacyId = +b.dataset.order;
+    const qty = +document.querySelector("[data-qty='" + pharmacyId + "']").value || 1;
+    const out = document.querySelector("[data-out='" + pharmacyId + "']");
+    b.disabled = true;
+    try {
+      const r = await api("/api/client/orders", { method: "POST", body: JSON.stringify({
+        pharmacy_id: pharmacyId, medicine_id: +med, quantity: qty })});
+      show(out, "Order #" + r.order_id + " placed — total EGP " +
+        Number(r.total).toFixed(2) + ". See it in My orders.", true);
+    } catch (err) {
+      if (err.status === 401) {
+        show(out, "Please log in as a client first — taking you to client login…", false);
+        setTimeout(() => location.href =
+          "/client-login.html?next=" + encodeURIComponent(location.pathname + location.search), 1000);
+      } else {
+        const msgs = { insufficient_stock: "Not enough stock for that quantity.",
+          not_in_stock: "This pharmacy no longer has it in stock." };
+        show(out, msgs[err.message] || "Order failed: " + err.message, false);
+        b.disabled = false;
+      }
+    }
+  }));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search medicines — Dawaya Pharmacy</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<nav class="nav">
+  <span class="brand"><img src="/logo.png" class="logo" alt="Dawaya">Dawaya Pharmacy</span>
+  <a href="/">Home</a>
+  <a href="/search.html" class="active">Search medicines</a>
+  <a href="/client-register.html">Client register</a>
+  <a href="/client-login.html">Client login</a>
+  <a href="/client-orders.html">My orders</a>
+  <a href="/cart.html">Cart<span data-cart-count></span></a>
+  <a href="/client-cards.html">My cards</a>
+  <a href="/register.html">Pharmacy registration</a>
+  <a href="/login.html">Pharmacy login</a>
+  <a href="/dashboard.html">Dashboard</a>
+</nav>
+<main class="wrap">
+  <section class="card">
+    <h2>Medicine search</h2>
+    <form id="searchForm">
+      <label>Governorate</label>
+      <select id="gov" required><option value="">— select —</option></select>
+      <label>District</label>
+      <select id="dist" required disabled><option value="">— select governorate first —</option></select>
+      <label>Medicine name</label>
+      <input id="medq" list="meds" placeholder="Start typing a medicine name…" required autocomplete="off">
+      <datalist id="meds"></datalist>
+      <input type="hidden" id="medid">
+      <input type="hidden" id="medname">
+      <button class="btn" type="submit">Search available pharmacies</button>
+      <div id="out"></div>
+    </form>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+(async () => {
+  let locs;
+  try { locs = await api("/api/locations"); }
+  catch { locs = []; }
+  if (!locs.length || !locs.some(g => g.districts.length)) {
+    show($("#out"), "MySQL is not reachable (127.0.0.1:3306) or has no regions. Start a MySQL server, " +
+      "run db/01_schema.sql then db/02_seed_regions.sql (see docs/README.md), restart the app, then reload.", false);
+    return;
+  }
+  const govSel = $("#gov"), distSel = $("#dist");
+  for (const g of locs) {
+    const o = document.createElement("option");
+    o.value = g.id; o.textContent = g.name;
+    govSel.appendChild(o);
+  }
+  govSel.onchange = () => {
+    distSel.innerHTML = '<option value="">— select district —</option>';
+    const g = locs.find(x => String(x.id) === govSel.value);
+    if (g) for (const d of g.districts) {
+      const o = document.createElement("option");
+      o.value = d.id; o.textContent = d.name;
+      distSel.appendChild(o);
+    }
+    distSel.disabled = !g;
+  };
+  const q = $("#medq");
+  let t;
+  q.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      if (q.value.trim().length < 2) return;
+      try {
+        const rows = await api("/api/medicines?q=" + encodeURIComponent(q.value.trim()));
+        const dl = $("#meds");
+        dl.innerHTML = "";
+        for (const r of rows) {
+          const o = document.createElement("option");
+          o.value = r.name; o.dataset.id = r.medicine_id;
+          o.label = r.therapeutic_class || "";
+          dl.appendChild(o);
+        }
+      } catch { /* suggestion failure is non-blocking */ }
+    }, 250);
+  });
+  q.addEventListener("change", () => {
+    const opt = [...$$("#meds option")].find(o => o.value === q.value);
+    $("#medid").value = opt ? opt.dataset.id : "";
+    $("#medname").value = q.value;
+  });
+  $("#searchForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    q.dispatchEvent(new Event("change"));
+    if (!$("#medid").value) return show($("#out"), "Pick a medicine from the suggestions.", false);
+    const p = new URLSearchParams({
+      gov: govSel.value, dist: distSel.value,
+      med: $("#medid").value, medname: $("#medname").value
+    });
+    location.href = "/results.html?" + p;
+  });
+})();
+</script>
+</body>
+</html>
